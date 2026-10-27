@@ -170,7 +170,7 @@ def test_kriging_calibrated_on_independent_gaussian_fields(variogram_type, range
         prediction, stddev = predict(
             variogram, grid_shape, grid_spacing,
             obs_locations, observations[sample_idx], obs_uncertainties,
-            mean=mean, calculate_stddev=True, method=method
+            simple_kriging_mean=mean, calculate_stddev=True, method=method
         )
         assert prediction.shape == stddev.shape == grid_shape
         assert np.all(stddev > 0)
@@ -264,7 +264,7 @@ class TestSimpleKriging1D:
         mean_field, _ = predict(
             self.variogram, (self.nx,), (self.dx,),
             obs_locations, obs_values, obs_uncertainties,
-            mean=3.0,
+            simple_kriging_mean=3.0,
         )
 
         # At observation, should equal obs value
@@ -373,7 +373,7 @@ class TestSimpleKriging2D:
         sims = grf.conditional_simulate(
             self.variogram, (self.nx, self.ny), (self.dx, self.dy),
             obs_locations, obs_values, obs_uncertainties,
-            mean=mean, n=1,
+            simple_kriging_mean=mean, n=1,
         )
 
         assert len(sims) == 1
