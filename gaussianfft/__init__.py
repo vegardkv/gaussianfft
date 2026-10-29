@@ -95,8 +95,8 @@ def conditional_simulate(
     """Generate conditional fields using shape and spacing tuples in x, y, z order."""
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")
-    from gaussianfft._kriging.api import simulate_impl
-    return simulate_impl(
+    from gaussianfft._kriging import api
+    return api.simulate(
         variogram, grid_shape, grid_spacing, obs_locations, obs_values, obs_uncertainties,
         mean=simple_kriging_mean, n_sim=n, method=method,
         chunk_shape=cdn_chunk_shape, padding_range=cdn_padding_range, max_obs_gls=ord_kriging_max_obs_gls,
@@ -121,8 +121,8 @@ def predict(
     """Predict a field using shape and spacing tuples in x, y, z order."""
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")
-    from gaussianfft._kriging.api import predict_impl
-    return predict_impl(
+    from gaussianfft._kriging import api
+    return api.predict(
         variogram, grid_shape, grid_spacing, obs_locations, obs_values, obs_uncertainties,
         mean=simple_kriging_mean, method=method, calculate_stddev=calculate_stddev,
         chunk_shape=cdn_chunk_shape, padding_range=cdn_padding_range, max_obs_gls=ord_kriging_max_obs_gls,
