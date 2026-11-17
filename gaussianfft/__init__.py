@@ -88,18 +88,22 @@ def conditional_simulate(
         simple_kriging_mean=0.0,
         n=1,
         method: 'KrigingType' = 'simple',
-        cdn_chunk_shape: 'tuple[int, ...] | None' = None,
-        cdn_padding_range: 'tuple[float, ...] | None' = None,
+        use_neighborhood: bool = False,
         ord_kriging_max_obs_gls: int = 2000,
 ):
-    """Generate conditional fields using shape and spacing tuples in x, y, z order."""
+    """Generate conditional fields using shape and spacing tuples in x, y, z order.
+
+    Set use_neighborhood=True to approximate the kriging correction using common
+    data neighborhoods chosen automatically. False uses all observations.
+    The unconditional simulation remains global.
+    """
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")
     from gaussianfft._kriging import api
     return api.simulate(
         variogram, grid_shape, grid_spacing, obs_locations, obs_values, obs_uncertainties,
         mean=simple_kriging_mean, n_sim=n, method=method,
-        chunk_shape=cdn_chunk_shape, padding_range=cdn_padding_range, max_obs_gls=ord_kriging_max_obs_gls,
+        chunk_shape='auto' if use_neighborhood else None, max_obs_gls=ord_kriging_max_obs_gls,
     )
 
 
@@ -114,16 +118,19 @@ def predict(
         simple_kriging_mean=0.0,
         method: 'KrigingType' = 'simple',
         calculate_stddev=False,
-        cdn_chunk_shape: 'tuple[int, ...] | None' = None,
-        cdn_padding_range: 'tuple[float, ...] | None' = None,
+        use_neighborhood: bool = False,
         ord_kriging_max_obs_gls: int = 2000,
 ):
-    """Predict a field using shape and spacing tuples in x, y, z order."""
+    """Predict a field using shape and spacing tuples in x, y, z order.
+
+    Set use_neighborhood=True to approximate kriging using common data
+    neighborhoods chosen automatically. False uses all observations.
+    """
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")
     from gaussianfft._kriging import api
     return api.predict(
         variogram, grid_shape, grid_spacing, obs_locations, obs_values, obs_uncertainties,
         mean=simple_kriging_mean, method=method, calculate_stddev=calculate_stddev,
-        chunk_shape=cdn_chunk_shape, padding_range=cdn_padding_range, max_obs_gls=ord_kriging_max_obs_gls,
+        chunk_shape='auto' if use_neighborhood else None, max_obs_gls=ord_kriging_max_obs_gls,
     )

@@ -8,6 +8,28 @@ if platform.python_implementation() == 'PyPy':
 
 import gaussianfft as grf
 from gaussianfft import predict
+from gaussianfft._kriging import api
+
+
+@pytest.mark.parametrize('use_neighborhood', [False, True])
+@pytest.mark.parametrize('method', ['simple', 'ordinary'])
+def test_public_neighborhood_toggle(use_neighborhood, method):
+    args = (
+        grf.variogram('exponential', main_range=15.0, perp_range=10.0),
+        (12, 10), (5.0, 5.0), [[2.5, 2.5], [57.5, 47.5]], [1.0, -0.5], [0.1, 0.2],
+    )
+    chunk_shape = 'auto' if use_neighborhood else None
+    expected = api.predict(*args, method=method, mean=0.5, calculate_stddev=True, chunk_shape=chunk_shape)
+    actual = predict(*args, method=method, simple_kriging_mean=0.5, calculate_stddev=True,
+                     use_neighborhood=use_neighborhood)
+    np.testing.assert_allclose(actual, expected)
+
+    grf.seed(42)
+    expected_sims = api.simulate(*args, method=method, mean=0.5, n_sim=2, chunk_shape=chunk_shape)
+    grf.seed(42)
+    actual_sims = grf.conditional_simulate(*args, method=method, simple_kriging_mean=0.5, n=2,
+                                           use_neighborhood=use_neighborhood)
+    np.testing.assert_allclose(actual_sims, expected_sims)
 
 
 @pytest.mark.parametrize(
