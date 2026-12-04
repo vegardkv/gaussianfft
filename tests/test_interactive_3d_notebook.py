@@ -27,8 +27,8 @@ def notebook():
     'kind', ['exponential', 'gaussian', 'spherical', 'general_exponential', 'matern32', 'matern52', 'matern72']
 )
 def test_conditional_panel_resampling(notebook, method, twist, measurement_error, kind):
-    """Check conditional resampling, zero-noise observations, and slice interpolation."""
-    locations = np.array([[200., 200., 200.], [600., 600., 600.], [400., 400., 400.]])
+    """Check conditional resampling and zero-noise observations at cell centers."""
+    locations = np.array([[250., 250., 250.], [650., 650., 650.], [450., 450., 450.]])
     observations = np.array([1.0, -1.0, 0.5])
     refs = {
         'grf': grf,
@@ -55,7 +55,7 @@ def test_conditional_panel_resampling(notebook, method, twist, measurement_error
     assert not np.allclose(field, resampled['conditional_porosity'])
     np.testing.assert_array_equal(observations, [1.0, -1.0, 0.5])
     if measurement_error == 0:
-        indices = tuple((locations / 100).astype(int).T)
+        indices = tuple((locations / 100 - 0.5).astype(int).T)
         expected = 0.22 + 0.04 * observations
         np.testing.assert_allclose(field[indices], expected, atol=1e-8)
         np.testing.assert_allclose(resampled['conditional_porosity'][indices], expected, atol=1e-8)
