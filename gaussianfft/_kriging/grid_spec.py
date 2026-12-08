@@ -16,10 +16,6 @@ class GridSpec:
     def __post_init__(self):
         self.shape = tuple(self.shape)
         self.spacing = tuple(self.spacing)
-        self.origin = (np.zeros(len(self.shape)) if self.origin is None
-                       else np.array(self.origin, dtype=float, copy=True))
-        if self.origin.shape != (len(self.shape),) or not np.all(np.isfinite(self.origin)):
-            raise ValueError("origin must contain one finite value per grid dimension")
         if not 1 <= len(self.shape) <= 3:
             raise ValueError("grid_shape must contain 1, 2, or 3 dimensions")
         if len(self.spacing) != len(self.shape):
@@ -30,8 +26,13 @@ class GridSpec:
             for size in self.shape
         ):
             raise ValueError("grid_shape must contain positive integers")
-        if len(self.shape) == 3 and self.shape[1] == 1 and self.shape[2] > 1:
+        # A local prediction chunk may be one cell wide even when its full simulation grid is not.
+        if self.origin is None and len(self.shape) == 3 and self.shape[1] == 1 and self.shape[2] > 1:
             raise NotImplementedError("Kriging does not currently support x-z slices (ny == 1 and nz > 1)")
+        self.origin = (np.zeros(len(self.shape)) if self.origin is None
+                       else np.array(self.origin, dtype=float, copy=True))
+        if self.origin.shape != (len(self.shape),) or not np.all(np.isfinite(self.origin)):
+            raise ValueError("origin must contain one finite value per grid dimension")
         if not np.all(np.isfinite(self.spacing)) or np.any(np.asarray(self.spacing) <= 0):
             raise ValueError("grid_spacing must contain positive finite values")
 

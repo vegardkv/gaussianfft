@@ -72,3 +72,13 @@ def test_auto_yields_intermediate_sized_chunks():
     assert 1 < len(chunks) < 100
     assert all(np.prod(chunk.grid.shape) > 1 for chunk in chunks)
     assert sum(np.prod(chunk.grid.shape) for chunk in chunks) == np.prod(grid.shape)
+
+
+def test_thin_3d_edge_chunk_uses_parent_cell_centers():
+    grid = GridSpec((2, 3, 2), (1., 2., 3.))
+    obs = ObservationData([[0.5, 5., 1.5]], [1.], [0.])
+    neighborhood = Neighborhood((2, 2, 2), (0., 0., 0.))
+    _, edge = GridPartition(neighborhood, obs, None).partitions(grid)
+    centers = grid.coordinates().reshape(*grid.shape, 3)
+    np.testing.assert_array_equal(edge.grid.coordinates(), centers[edge.slices].reshape(-1, 3))
+    np.testing.assert_array_equal(edge.observation_indices, [0])
