@@ -32,8 +32,6 @@ class BenchmarkCase:
 
 # Status (might need verification):
 # - Some cases show significant deviation in RMSE:
-#   - 2D rotated: The current _find_padding approach assumes axis-aligned grids.
-#     See work on padding-fix, which might be relevant here
 #   - 2D with stddev: Padding is based on a correlation threshold, but the Gaussian
 #     variogram tapers very slowly, so the threshold is perhaps too high
 # - Performance:

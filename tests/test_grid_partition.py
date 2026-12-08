@@ -6,7 +6,7 @@ import pytest
 if platform.python_implementation() == 'PyPy':
     pytest.skip('Kriging requires SciPy, which is unavailable on PyPy', allow_module_level=True)
 
-from gaussianfft._kriging.grid_partition import GridPartition
+from gaussianfft._kriging.grid_partition import GridPartition, _find_padding
 from gaussianfft._kriging.grid_spec import GridSpec
 from gaussianfft._kriging.neighborhood import Neighborhood
 from gaussianfft._kriging.observation_data import ObservationData
@@ -72,6 +72,38 @@ def test_auto_yields_intermediate_sized_chunks():
     assert 1 < len(chunks) < 100
     assert all(np.prod(chunk.grid.shape) > 1 for chunk in chunks)
     assert sum(np.prod(chunk.grid.shape) for chunk in chunks) == np.prod(grid.shape)
+
+
+@pytest.mark.parametrize('caps', [(500., 500.), (5., 500.)])
+def test_padding_projects_rotated_correlation_contour(caps):
+    model = Variogram.from_parameters('exponential', 100., 10., azimuth=17.)
+    angle = np.deg2rad(17.)
+    widths = (
+        np.hypot(100 * np.cos(angle), 10 * np.sin(angle)),
+        np.hypot(100 * np.sin(angle), 10 * np.cos(angle)),
+    )
+    actual = _find_padding(model, caps, corr_threshold=np.exp(-3.))
+    np.testing.assert_allclose(actual, np.minimum(widths, caps), rtol=0.05)
+    assert np.all(np.asarray(actual) <= caps)
+
+
+def test_padding_projects_dipped_correlation_contour():
+    model = Variogram.from_parameters('exponential', 100., 20., 5., dip=31.)
+    angle = np.deg2rad(31.)
+    widths = (
+        np.hypot(100 * np.cos(angle), 5 * np.sin(angle)),
+        20.,
+        np.hypot(100 * np.sin(angle), 5 * np.cos(angle)),
+    )
+
+    actual = _find_padding(model, (500., 500., 500.), corr_threshold=np.exp(-3.))
+    np.testing.assert_allclose(actual, widths, rtol=0.05)
+
+
+def test_padding_refines_when_only_origin_passes_on_initial_mesh():
+    model = Variogram.from_parameters('exponential', 1.)
+    widths = _find_padding(model, (1e4, 1e4), corr_threshold=np.exp(-3.))
+    np.testing.assert_allclose(widths, (1., 1.), rtol=0.02)
 
 
 def test_thin_3d_edge_chunk_uses_parent_cell_centers():

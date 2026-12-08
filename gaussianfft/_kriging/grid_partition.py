@@ -172,35 +172,40 @@ def _find_padding(
         *,
         corr_threshold: float = 0.01,
 ) -> tuple[float, ...]:
-    """ Estimates the axis-aligned padding distance based on a target correlation threshold. """
-    # TODO: This does not take into account anisotropic variograms, but this fix should wait
-    #       until we have fixed a similar issue on the C++ side related to axis-aligned padding.
-    # TODO: This does not take into account non-stationary variograms
-    # TODO: Padding matches variogram range, but should instead reflect the desired
-    #       accuracy-tradeoff when using common data neighborhoods
+    """Estimate stationary correlation widths from above-threshold mesh samples."""
+
     ndim = len(max_padding)
     origin = np.zeros((1, ndim))
 
-    def _correlation(distance: float, axis: int) -> float:
-        point = np.zeros((1, ndim))
-        point[0, axis] = distance
-        return float(variogram.corr_matrix(point, origin)[0, 0])
-
-    if _correlation(0.0, 0) <= corr_threshold:
+    if variogram.corr_matrix(origin, origin)[0, 0] <= corr_threshold:
         return (0.0,) * ndim
 
-    def _solve_axis(axis: int) -> float:
-        limit = max_padding[axis]
-        if _correlation(limit, axis) > corr_threshold:
-            return limit
-        return brentq(lambda d: _correlation(d, axis) - corr_threshold, 0.0, limit)
-
-    # Compute the axis-aligned padding in each dimension
-    sol_x = _solve_axis(0)
     if ndim == 1:
-        return (sol_x,)
-    sol_y = _solve_axis(1)
-    if ndim == 2:
-        return (sol_x, sol_y)
-    sol_z = _solve_axis(2)
-    return (sol_x, sol_y, sol_z)
+        # In 1D, find the distance at which the correlation drops to the threshold.
+        def corr_diff(distance: float) -> float:
+            return float(variogram.corr_matrix(np.array([[distance]]), origin)[0, 0]) - corr_threshold
+
+        limit, = max_padding
+        return (limit if corr_diff(limit) >= 0 else brentq(corr_diff, 0.0, limit),)
+
+    # In 2D and 3D, sample progressively smaller meshes centered at the origin.
+    # For each axis, keep the largest absolute offset whose correlation meets the threshold.
+    #
+    # This is not computationally efficient, but it is simple and can be extended to
+    # non-stationary variograms without too much additional complexity.
+    #
+    # If this becomes a computational bottleneck, more sophisticated sampling strategies
+    # can be employed.
+    nodes = np.linspace(-1., 1., 11)
+    mesh = np.stack(np.meshgrid(*[nodes] * ndim, indexing='ij'), axis=-1).reshape(-1, ndim)
+    widths = np.zeros(ndim)
+    half_span = max(max_padding)
+    while half_span > 0:
+        points = mesh * half_span
+        inside = variogram.corr_matrix(points, origin)[:, 0] >= corr_threshold
+        widths = np.maximum(widths, np.abs(points[inside]).max(axis=0))
+        # A smaller origin-centered mesh cannot improve a width beyond its half-span.
+        if np.all(widths >= np.minimum(half_span, max_padding)) or half_span <= 1e-12:
+            break
+        half_span *= 0.98
+    return tuple(np.minimum(widths, max_padding))
