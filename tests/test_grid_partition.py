@@ -24,7 +24,7 @@ def test_no_neighborhood_yields_full_grid(observations):
     chunks = list(GridPartition(None, observations, None).partitions(grid))
 
     assert len(chunks) == 1
-    assert chunks[0].grid.shape == grid.shape
+    assert chunks[0].shape == grid.shape
     assert chunks[0].slices == (slice(0, 10), slice(0, 10))
     np.testing.assert_array_equal(chunks[0].observation_indices, np.arange(5))
 
@@ -35,7 +35,7 @@ def test_zero_padding_uses_only_observations_in_each_chunk(observations):
     chunks = list(GridPartition(neighborhood, observations, None).partitions(grid))
 
     assert len(chunks) == 4
-    assert all(chunk.grid.shape == (5, 5) for chunk in chunks)
+    assert all(chunk.shape == (5, 5) for chunk in chunks)
     for chunk, expected in zip(chunks, ([0, 1], [], [], [2, 3])):
         np.testing.assert_array_equal(chunk.observation_indices, expected)
 
@@ -70,8 +70,8 @@ def test_auto_yields_intermediate_sized_chunks():
     chunks = list(GridPartition('auto', obs, variogram).partitions(grid))
 
     assert 1 < len(chunks) < 100
-    assert all(np.prod(chunk.grid.shape) > 1 for chunk in chunks)
-    assert sum(np.prod(chunk.grid.shape) for chunk in chunks) == np.prod(grid.shape)
+    assert all(np.prod(chunk.shape) > 1 for chunk in chunks)
+    assert sum(np.prod(chunk.shape) for chunk in chunks) == np.prod(grid.shape)
 
 
 @pytest.mark.parametrize('caps', [(500., 500.), (5., 500.)])
@@ -113,11 +113,19 @@ def test_1d_padding_expands_correlation_width_up_to_extent(limit, expected):
     np.testing.assert_allclose(actual, (expected,))
 
 
+def test_grid_spec_uses_implicit_zero_origin():
+    grid = GridSpec((2, 2), (2., 4.))
+    np.testing.assert_array_equal(grid.coordinates(), [[1., 2.], [1., 6.], [3., 2.], [3., 6.]])
+    assert not hasattr(grid, 'origin')
+    with pytest.raises(TypeError, match='origin'):
+        GridSpec((2, 2), (2., 4.), origin=np.ones(2))
+
+
 def test_thin_3d_edge_chunk_uses_parent_cell_centers():
-    grid = GridSpec((2, 3, 2), (1., 2., 3.))
-    obs = ObservationData([[0.5, 5., 1.5]], [1.], [0.])
+    grid = GridSpec((2, 3, 2), (1., 0.3, 3.))
+    obs = ObservationData([[0.5, 0.75, 1.5]], [1.], [0.])
     neighborhood = Neighborhood((2, 2, 2), (0., 0., 0.))
     _, edge = GridPartition(neighborhood, obs, None).partitions(grid)
     centers = grid.coordinates().reshape(*grid.shape, 3)
-    np.testing.assert_array_equal(edge.grid.coordinates(), centers[edge.slices].reshape(-1, 3))
+    np.testing.assert_array_equal(grid.coordinates(edge.slices), centers[edge.slices].reshape(-1, 3))
     np.testing.assert_array_equal(edge.observation_indices, [0])

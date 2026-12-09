@@ -16,8 +16,10 @@ from gaussianfft._kriging.observation_data import ObservationData
 
 @dataclass
 class GridChunk:
+    """A block of cells located by its slices in the parent grid."""
+
     slices: tuple[slice, ...]
-    grid: GridSpec
+    shape: tuple[int, ...]
     observation_indices: np.ndarray
 
 
@@ -56,7 +58,7 @@ class GridPartition:
         if self._neighborhood is None:
             yield GridChunk(
                 tuple(slice(0, size) for size in grid.shape),
-                grid,
+                grid.shape,
                 np.arange(len(self._locations)),
             )
             return
@@ -105,12 +107,11 @@ def _construct_chunks(
         shape = tuple(min(chunk, size - offset) for offset, chunk, size in zip(
             start, chunk_shape, grid.shape,
         ))
-        origin = grid.origin + np.asarray(start) * grid.spacing
-        local_grid = GridSpec(shape, grid.spacing, origin)
         slices = tuple(slice(offset, offset + size) for offset, size in zip(start, shape))
-        
-        lower = origin - padding
-        upper = origin + np.asarray(shape) * grid.spacing + padding
+
+        chunk_start = np.asarray(start) * grid.spacing
+        lower = chunk_start - padding
+        upper = chunk_start + np.asarray(shape) * grid.spacing + padding
         center = (lower + upper) / 2
         radius = np.nextafter(np.max((upper - lower) / 2), np.inf)
         candidates = np.asarray(
@@ -120,7 +121,7 @@ def _construct_chunks(
         # Why do we need this additional filter?
         inside = np.all((locations >= lower) & (locations <= upper), axis=1)
         indices = np.sort(candidates[inside])
-        yield GridChunk(slices, local_grid, indices)
+        yield GridChunk(slices, shape, indices)
 
 
 def _find_optimal_chunk_shape(

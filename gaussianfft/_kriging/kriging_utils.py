@@ -72,11 +72,10 @@ def build_cross_cov_matrix(variogram: Covariance, grid_coords, obs_locations):
 
 
 def obs_interp_coords(obs_locations, grid: GridSpec):
-    relative_locations = obs_locations - grid.origin
     grid_max = np.asarray(grid.shape) * grid.spacing
-    if np.any(relative_locations < 0) or np.any(relative_locations > grid_max):
+    if np.any(obs_locations < 0) or np.any(obs_locations > grid_max):
         raise ValueError("obs_locations has values outside grid bounds for simulation")
-    return (relative_locations / grid.spacing - 0.5).T
+    return (obs_locations / grid.spacing - 0.5).T
 
 
 def interpolate_at_obs(field, obs_coords):

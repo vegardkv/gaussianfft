@@ -119,13 +119,13 @@ class SimpleKriging(Kriging):
             factor = self._cholesky_cache.get_factor(indices)
             weights = scipy.linalg.cho_solve(factor, residuals[indices])
             cross_cov = build_cross_cov_matrix(
-                self._variogram, part.grid.coordinates(), obs.locations[indices],
+                self._variogram, grid.coordinates(part.slices), obs.locations[indices],
             )
-            correction[part.slices] = (cross_cov @ weights).reshape(part.grid.shape)
+            correction[part.slices] = (cross_cov @ weights).reshape(part.shape)
             if stddev is not None:
                 alpha = scipy.linalg.cho_solve(factor, cross_cov.T)
                 variance = 1.0 - np.sum(cross_cov * alpha.T, axis=1)
-                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.grid.shape)
+                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.shape)
         return correction, stddev
 
 
@@ -236,7 +236,7 @@ class OrdinaryKriging(Kriging):
         stddev = np.empty(grid.shape) if calculate_stddev else None
         for part in self._partition.partitions(grid):
             indices = part.observation_indices
-            coords = part.grid.coordinates()
+            coords = grid.coordinates(part.slices)
             cross_cov = build_cross_cov_matrix(
                 self._variogram, coords, obs.locations[indices],
             )
@@ -244,10 +244,10 @@ class OrdinaryKriging(Kriging):
             if len(indices):
                 factor = self._cholesky_cache.get_factor(indices)
                 weights = scipy.linalg.cho_solve(factor, residuals[indices] - mean)
-                correction[part.slices] += (cross_cov @ weights).reshape(part.grid.shape)
+                correction[part.slices] += (cross_cov @ weights).reshape(part.shape)
             if stddev is not None:
                 variance = self._prediction_variance(coords, indices, factor, cross_cov)
-                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.grid.shape)
+                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.shape)
         return correction, stddev
 
     def _prediction_variance(
