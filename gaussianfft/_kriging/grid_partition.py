@@ -65,7 +65,7 @@ class GridPartition:
 
         # Automatically determine the optimal chunking and padding
         elif self._neighborhood == 'auto':
-            max_padding = tuple(np.array(grid.shape) * np.array(grid.spacing))
+            max_padding = self._find_max_padding(grid)
             padding = _find_padding(
                 self._variogram,
                 max_padding,
@@ -94,6 +94,16 @@ class GridPartition:
                 grid,
                 self._tree,
             )
+
+    def _find_max_padding(self, grid: GridSpec) -> tuple[float, ...]:
+        """Return per-axis padding search limits that account for off-grid observations."""
+        assert self._tree is not None
+        extent = np.asarray(grid.shape) * grid.spacing
+        # Grid faces are at zero and extent on each axis.
+        lag_from_lower_face = self._tree.maxes
+        lag_from_upper_face = extent - self._tree.mins
+        max_observation_lag = np.maximum(lag_from_lower_face, lag_from_upper_face)
+        return tuple(np.maximum(extent, max_observation_lag))
 
 
 def _construct_chunks(

@@ -11,6 +11,14 @@ from gaussianfft import predict
 from gaussianfft._kriging import api
 
 
+@pytest.mark.parametrize('x', [-10.5, 20.5])
+def test_auto_prediction_uses_correlated_observation_outside_grid(x):
+    args = (grf.variogram('exponential', main_range=100.0), (10,), (1.0,), [[x]], [1.0], [0.0])
+    expected = predict(*args, calculate_stddev=True)
+    actual = predict(*args, calculate_stddev=True, use_neighborhood=True)
+    np.testing.assert_allclose(actual, expected)
+
+
 @pytest.mark.parametrize('use_neighborhood', [False, True])
 @pytest.mark.parametrize('method', ['simple', 'ordinary'])
 def test_public_neighborhood_toggle(use_neighborhood, method):
