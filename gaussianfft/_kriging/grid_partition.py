@@ -212,6 +212,9 @@ def _find_padding(
     #
     # If this becomes a computational bottleneck, more sophisticated sampling strategies
     # can be employed.
+    #
+    # A narrow, rotated correlation contour can fall between sampled directions,
+    # causing padding to be underestimated.
     nodes = np.linspace(-1., 1., 11)
     mesh = np.stack(np.meshgrid(*[nodes] * ndim, indexing='ij'), axis=-1).reshape(-1, ndim)
     widths = np.zeros(ndim)
