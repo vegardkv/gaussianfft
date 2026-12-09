@@ -32,7 +32,7 @@ class GridPartition:
         neighborhood: Neighborhood | None | Literal['auto'],
         obs: ObservationData,
         variogram: Covariance | None,  # Only needed when neighborhood is 'auto'
-        auto_corr_threshold: float = 0.01,  # Only used when neighborhood is 'auto'
+        auto_corr_threshold: float = 0.001,  # Only used when neighborhood is 'auto'
     ):
         assert (neighborhood == 'auto' and variogram is not None) or neighborhood != 'auto'
         self._neighborhood = neighborhood
@@ -170,7 +170,7 @@ def _find_padding(
         variogram: Covariance,
         max_padding: tuple[float, ...],
         *,
-        corr_threshold: float = 0.01,
+        corr_threshold: float,
 ) -> tuple[float, ...]:
     """Estimate stationary correlation widths from above-threshold mesh samples."""
 

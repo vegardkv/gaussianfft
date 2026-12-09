@@ -48,7 +48,12 @@ def main() -> None:
     uncertainties = np.full(N_OBS, 0.1)
     variogram = grf.variogram('exponential', main_range=50.0)
     grid = GridSpec(GRID_SHAPE, SPACING)
-    padding = _find_padding(api._as_covariance(variogram), tuple(np.multiply(grid.spacing, grid.shape)))
+    # NB! corr_threshold must match the internal default in GridPartition
+    padding = _find_padding(
+        api._as_covariance(variogram),
+        tuple(np.multiply(grid.spacing, grid.shape)),
+        corr_threshold=0.01,
+    )
     selected = _find_optimal_chunk_shape(padding, grid, cKDTree(locations))
     print(f'3D Huge: auto selects {selected}; shared padding: {np.round(padding, 2)}')
 
