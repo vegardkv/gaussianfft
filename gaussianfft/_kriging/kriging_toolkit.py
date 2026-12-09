@@ -1,5 +1,8 @@
 from __future__ import annotations
 import abc
+from collections.abc import Iterator
+from itertools import product
+from math import prod
 from typing import Literal
 
 import numpy as np
@@ -17,10 +20,35 @@ from gaussianfft._kriging.kriging_utils import (
     obs_cov_times_vector,
     obs_interp_coords,
 )
-from gaussianfft._kriging.grid_partition import GridPartition
+from gaussianfft._kriging.grid_partition import GridChunk, GridPartition, Neighborhood
 from gaussianfft._kriging.grid_spec import GridSpec
 from gaussianfft._kriging.observation_data import ObservationData
-from gaussianfft._kriging.grid_partition import Neighborhood
+
+
+# Per-batch target for the cross-covariance matrix and its work arrays, not total process memory.
+_MEMORY_BUDGET_BYTES = 10 * 1024**3
+
+
+def _covariance_batches(
+    part: GridChunk, n_obs: int,
+) -> Iterator[tuple[tuple[slice, ...], tuple[int, ...]]]:
+    """Size batches for roughly four float64 grid-by-observation work arrays."""
+    remaining = max(1, _MEMORY_BUDGET_BYTES // (4 * 8 * n_obs))
+    if prod(part.shape) <= remaining:
+        yield part.slices, part.shape
+        return
+
+    shape = list(part.shape)
+    for axis in reversed(range(len(shape))):
+        shape[axis] = min(shape[axis], remaining)
+        remaining //= shape[axis]
+    starts = (range(axis.start, axis.stop, size) for axis, size in zip(part.slices, shape))
+    for start in product(*starts):
+        slices = tuple(
+            slice(i, min(i + size, axis.stop))
+            for i, size, axis in zip(start, shape, part.slices)
+        )
+        yield slices, tuple(axis.stop - axis.start for axis in slices)
 
 
 # ---------------------------------------------------------------------------
@@ -118,14 +146,14 @@ class SimpleKriging(Kriging):
                 continue
             factor = self._cholesky_cache.get_factor(indices)
             weights = scipy.linalg.cho_solve(factor, residuals[indices])
-            cross_cov = build_cross_cov_matrix(
-                self._variogram, grid.coordinates(part.slices), obs.locations[indices],
-            )
-            correction[part.slices] = (cross_cov @ weights).reshape(part.shape)
-            if stddev is not None:
-                alpha = scipy.linalg.cho_solve(factor, cross_cov.T)
-                variance = 1.0 - np.sum(cross_cov * alpha.T, axis=1)
-                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.shape)
+            locations = obs.locations[indices]
+            for slices, shape in _covariance_batches(part, len(indices)):
+                cross_cov = build_cross_cov_matrix(self._variogram, grid.coordinates(slices), locations)
+                correction[slices] = (cross_cov @ weights).reshape(shape)
+                if stddev is not None:
+                    alpha = scipy.linalg.cho_solve(factor, cross_cov.T)
+                    variance = 1.0 - np.sum(cross_cov * alpha.T, axis=1)
+                    stddev[slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(shape)
         return correction, stddev
 
 
@@ -236,30 +264,35 @@ class OrdinaryKriging(Kriging):
         stddev = np.empty(grid.shape) if calculate_stddev else None
         for part in self._partition.partitions(grid):
             indices = part.observation_indices
-            coords = grid.coordinates(part.slices)
-            cross_cov = build_cross_cov_matrix(
-                self._variogram, coords, obs.locations[indices],
-            )
-            factor = None
-            if len(indices):
-                factor = self._cholesky_cache.get_factor(indices)
-                weights = scipy.linalg.cho_solve(factor, residuals[indices] - mean)
-                correction[part.slices] += (cross_cov @ weights).reshape(part.shape)
-            if stddev is not None:
-                variance = self._prediction_variance(coords, indices, factor, cross_cov)
-                stddev[part.slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(part.shape)
+            if indices.size == 0:
+                # Keep the global mean; approximate covariance with excluded data as zero.
+                if stddev is not None:
+                    stddev[part.slices] = np.sqrt(1.0 + self._mean_variance)
+                continue
+            locations = obs.locations[indices]
+            factor = self._cholesky_cache.get_factor(indices)
+            weights = scipy.linalg.cho_solve(factor, residuals[indices] - mean)
+            # Ordinary variance also needs covariance against all observations.
+            n_obs = len(obs.locations) if stddev is not None else len(indices)
+            for slices, shape in _covariance_batches(part, n_obs):
+                coords = grid.coordinates(slices)
+                cross_cov = build_cross_cov_matrix(self._variogram, coords, locations)
+                correction[slices] += (cross_cov @ weights).reshape(shape)
+                if stddev is not None:
+                    variance = self._prediction_variance(coords, indices, factor, cross_cov)
+                    stddev[slices] = np.sqrt(np.maximum(variance, 0.0)).reshape(shape)
         return correction, stddev
 
     def _prediction_variance(
-        self, coords: np.ndarray, indices: np.ndarray,
-        factor: tuple[np.ndarray, bool] | None, cross_cov: np.ndarray,
+        self,
+        coords: np.ndarray,
+        indices: np.ndarray,
+        factor: tuple[np.ndarray, bool],
+        cross_cov: np.ndarray,
     ) -> np.ndarray:
         if self._obs is None or self._variogram is None or self._mean_weights is None or self._covariance_mean is None:
             raise RuntimeError("OrdinaryKriging uncertainty has not been initialized")
-        beta = (
-            scipy.linalg.cho_solve(factor, cross_cov.T)
-            if factor is not None else np.empty((0, len(coords)))
-        )
+        beta = scipy.linalg.cho_solve(factor, cross_cov.T)
         variance = 1.0 - np.sum(cross_cov * beta.T, axis=1)
         global_cross_cov = cross_cov if len(indices) == len(self._obs.locations) else build_cross_cov_matrix(
             self._variogram, coords, self._obs.locations,
