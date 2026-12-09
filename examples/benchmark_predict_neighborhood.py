@@ -30,17 +30,6 @@ class BenchmarkCase:
     huge: bool = False
 
 
-# Status (might need verification):
-# - Some cases show significant deviation in RMSE:
-#   - 2D with stddev: Padding is based on a correlation threshold, but the Gaussian
-#     variogram tapers very slowly, so the threshold is perhaps too high
-# - Performance:
-#   - 2D with stddev is 5x slower with neighborhood enabled. This is due to the
-#     objective function not accounting for the additional Cholesky solves needed
-#     Note that wall time is not that affected, probably due to some BLAS multi-
-#     threading.
-
-
 CASES = (
     #             Name             Shape            Spacing             N_obs  Model          Variogram options
     BenchmarkCase(      '2D small', ( 32,  24,    ), (10.0, 10.0,     ),    30, 'exponential', {'main_range': 80.0}),
@@ -59,6 +48,7 @@ CASES = (
 )
 
 SEED = 42
+SAMPLE_REALIZATION = True  # If False, expect higher RMSE
 RUN_TIMEOUT = 600
 PARITY_MARGIN = 0.05
 METRICS = ('CPU time (s)', 'Wall time (s)', 'Peak RSS (MiB)')
@@ -90,9 +80,22 @@ def measure_predict(
     rng = np.random.default_rng(SEED)
     extent = (np.array(case.shape) - 1) * case.spacing
     locations = rng.uniform(0.0, extent, size=(case.n_obs, len(case.shape)))
-    values = rng.standard_normal(case.n_obs)
     uncertainties = np.full(case.n_obs, 0.1)
     variogram = grf.variogram(case.model, **case.variogram_options)
+    if SAMPLE_REALIZATION:
+        from scipy.ndimage import map_coordinates
+
+        grf.seed(SEED)
+        grid_args = [arg for axis in zip(case.shape, case.spacing) for arg in axis]
+        field = np.asarray(grf.simulate(variogram, *grid_args)).reshape(case.shape, order='F')
+        # Array index zero is the first cell center, half a spacing from the origin.
+        coords = (locations / case.spacing - 0.5).T
+        # Bilinear/trilinear interpolation of the field at the observation locations.
+        # This adds some observation noise to the interpolated values.
+        values = map_coordinates(field, coords, order=1, mode='nearest') + rng.normal(scale=uncertainties)
+        del field  # Delete to ensure it does not consume memory after interpolation
+    else:
+        values = rng.standard_normal(case.n_obs)
 
     wall_start = perf_counter()
     cpu_start = process_time()
@@ -176,7 +179,7 @@ def benchmark(case: BenchmarkCase, repeats: int) -> BenchmarkResult:
     return BenchmarkResult(case, off, on, deviations)
 
 
-def summarize(results: list[BenchmarkResult], output: Path) -> None:
+def summarize(results: list[BenchmarkResult], output: Path, observation_source: str) -> None:
     import matplotlib.pyplot as plt
 
     print('\nMedians (off -> on, with on/off ratio):')
@@ -239,7 +242,7 @@ def summarize(results: list[BenchmarkResult], output: Path) -> None:
     )
     table.auto_set_font_size(False)
     table.set_fontsize(9)
-    fig.suptitle('Automatic neighborhoods vs. global predict\n'
+    fig.suptitle(f'Automatic neighborhoods vs. global predict ({observation_source})\n'
                  'Top: measured medians  |  Middle: ratios (shaded: within 5%)  |  Bottom: deviations')
     fig.savefig(output, dpi=150)
     print(f'Plot saved to {output}')
@@ -263,14 +266,16 @@ def main() -> None:
     if args.huge:
         cases.extend(c for c in CASES if c.huge and c not in cases)
     print(f'{args.repeats} fresh-process run(s) per mode.')
-    print('Timing covers predict only. Peak RSS includes worker imports, inputs, and outputs.')
+    observation_source = 'sampled realization' if SAMPLE_REALIZATION else 'independent observations'
+    print(f'Observation source: {observation_source}.')
+    print('Timing covers predict only. Peak RSS includes input generation.')
     print('Deviations use the first run per mode; relative RMSE = RMSE / RMS(OFF).')
     results = []
     for case in cases:
         print(f'Running {case.name}: {case.shape}, {case.n_obs} observations, '
               f'{case.model} {case.variogram_options}', flush=True)
         results.append(benchmark(case, args.repeats))
-    summarize(results, args.output)
+    summarize(results, args.output, observation_source)
     if any(result.off is None or result.on is None for result in results):
         sys.exit(1)
 

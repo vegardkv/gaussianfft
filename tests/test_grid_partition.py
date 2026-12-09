@@ -83,7 +83,7 @@ def test_padding_projects_rotated_correlation_contour(caps):
         np.hypot(100 * np.sin(angle), 10 * np.cos(angle)),
     )
     actual = _find_padding(model, caps, corr_threshold=np.exp(-3.))
-    np.testing.assert_allclose(actual, np.minimum(widths, caps), rtol=0.05)
+    np.testing.assert_allclose(actual, np.minimum(np.multiply(1.5, widths), caps), rtol=0.05)
     assert np.all(np.asarray(actual) <= caps)
 
 
@@ -97,13 +97,20 @@ def test_padding_projects_dipped_correlation_contour():
     )
 
     actual = _find_padding(model, (500., 500., 500.), corr_threshold=np.exp(-3.))
-    np.testing.assert_allclose(actual, widths, rtol=0.05)
+    np.testing.assert_allclose(actual, np.multiply(1.5, widths), rtol=0.05)
 
 
 def test_padding_refines_when_only_origin_passes_on_initial_mesh():
     model = Variogram.from_parameters('exponential', 1.)
     widths = _find_padding(model, (1e4, 1e4), corr_threshold=np.exp(-3.))
-    np.testing.assert_allclose(widths, (1., 1.), rtol=0.02)
+    np.testing.assert_allclose(widths, (1.5, 1.5), rtol=0.02)
+
+
+@pytest.mark.parametrize(('limit', 'expected'), [(200., 150.), (120., 120.)])
+def test_1d_padding_expands_correlation_width_up_to_extent(limit, expected):
+    model = Variogram.from_parameters('exponential', 100.)
+    actual = _find_padding(model, (limit,), corr_threshold=np.exp(-3.))
+    np.testing.assert_allclose(actual, (expected,))
 
 
 def test_thin_3d_edge_chunk_uses_parent_cell_centers():

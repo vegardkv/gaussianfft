@@ -32,7 +32,7 @@ class GridPartition:
         neighborhood: Neighborhood | None | Literal['auto'],
         obs: ObservationData,
         variogram: Covariance | None,  # Only needed when neighborhood is 'auto'
-        auto_corr_threshold: float = 0.001,  # Only used when neighborhood is 'auto'
+        auto_corr_threshold: float = 0.01,  # Only used when neighborhood is 'auto'
     ):
         assert (neighborhood == 'auto' and variogram is not None) or neighborhood != 'auto'
         self._neighborhood = neighborhood
@@ -172,8 +172,7 @@ def _find_padding(
         *,
         corr_threshold: float,
 ) -> tuple[float, ...]:
-    """Estimate stationary correlation widths from above-threshold mesh samples."""
-
+    padding_factor = 1.5  # Helps account for how observations affect observations
     ndim = len(max_padding)
     origin = np.zeros((1, ndim))
 
@@ -186,7 +185,8 @@ def _find_padding(
             return float(variogram.corr_matrix(np.array([[distance]]), origin)[0, 0]) - corr_threshold
 
         limit, = max_padding
-        return (limit if corr_diff(limit) >= 0 else brentq(corr_diff, 0.0, limit),)
+        width = limit if corr_diff(limit) >= 0 else brentq(corr_diff, 0.0, limit)
+        return (min(padding_factor * width, limit),)
 
     # In 2D and 3D, sample progressively smaller meshes centered at the origin.
     # For each axis, keep the largest absolute offset whose correlation meets the threshold.
@@ -208,4 +208,4 @@ def _find_padding(
         if np.all(widths >= np.minimum(half_span, max_padding)) or half_span <= 1e-12:
             break
         half_span *= 0.98
-    return tuple(np.minimum(widths, max_padding))
+    return tuple(np.minimum(padding_factor * widths, max_padding))
