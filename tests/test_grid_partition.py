@@ -8,7 +8,7 @@ if platform.python_implementation() == 'PyPy':
 
 from gaussianfft._kriging.grid_partition import GridPartition, _find_padding
 from gaussianfft._kriging.grid_spec import GridSpec
-from gaussianfft._kriging.neighborhood import Neighborhood
+from gaussianfft._kriging.grid_partition import Neighborhood
 from gaussianfft._kriging.observation_data import ObservationData
 from gaussianfft._kriging.variogram import Variogram
 

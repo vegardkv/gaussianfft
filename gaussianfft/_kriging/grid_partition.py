@@ -12,7 +12,6 @@ from scipy.optimize import brentq
 from gaussianfft._kriging.covariance import Covariance
 from gaussianfft._kriging.grid_spec import GridSpec
 from gaussianfft._kriging.observation_data import ObservationData
-from gaussianfft._kriging.neighborhood import Neighborhood
 
 
 @dataclass
@@ -20,6 +19,12 @@ class GridChunk:
     slices: tuple[slice, ...]
     grid: GridSpec
     observation_indices: np.ndarray
+
+
+@dataclass(frozen=True)
+class Neighborhood:
+    chunk_shape: tuple[int, ...]
+    padding: tuple[float, ...]
 
 
 class GridPartition:

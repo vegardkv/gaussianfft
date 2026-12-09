@@ -3,7 +3,7 @@ from typing import Callable, Optional, Union, overload
 
 from numpy import ndarray
 
-from gaussianfft._kriging.api import KrigingType
+from gaussianfft._kriging.api import AnyVariogram, KrigingType
 from gaussianfft._kriging.nonstationary_variogram import NonstationaryVariogram
 
 import advanced
@@ -270,7 +270,7 @@ gaussianfft.conditional_simulate
 
 
 def conditional_simulate(
-        variogram: Variogram,
+        variogram: AnyVariogram,
         grid_shape: tuple[int, ...],
         grid_spacing: tuple[float, ...],
         obs_locations: ndarray,
@@ -289,7 +289,7 @@ Generates conditional Gaussian random field realizations using the selected krig
 Parameters
 ----------
 variogram: Variogram
-    An instance of gaussianfft.Variogram.
+    Stationary or nonstationary covariance model for the field.
 grid_shape: tuple of int
     Cell counts in x, y, z order, with 1 to 3 entries. Singleton axes are retained.
 grid_spacing: tuple of float
@@ -332,7 +332,7 @@ gaussianfft.predict
 
 
 def predict(
-        variogram: Variogram,
+        variogram: AnyVariogram,
         grid_shape: tuple[int, ...],
         grid_spacing: tuple[float, ...],
         obs_locations: ndarray,
@@ -351,7 +351,7 @@ Returns the kriging mean and standard deviation over the grid.
 Parameters
 ----------
 variogram: Variogram
-    An instance of gaussianfft.Variogram.
+    Stationary or nonstationary covariance model for the field.
 grid_shape: tuple of int
     Cell counts in x, y, z order, with 1 to 3 entries. Singleton axes are retained.
 grid_spacing: tuple of float

@@ -8,7 +8,7 @@ from gaussianfft._kriging.grid_spec import GridSpec
 from gaussianfft._kriging.kriging_toolkit import OrdinaryKriging, SimpleKriging
 from gaussianfft._kriging.observation_data import ObservationData
 from gaussianfft._kriging.variogram import Variogram
-from gaussianfft._kriging.neighborhood import Neighborhood
+from gaussianfft._kriging.grid_partition import Neighborhood
 
 
 KrigingType = Literal["simple", "ordinary"]

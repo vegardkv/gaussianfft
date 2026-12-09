@@ -20,7 +20,7 @@ from gaussianfft._kriging.kriging_utils import (
 from gaussianfft._kriging.grid_partition import GridPartition
 from gaussianfft._kriging.grid_spec import GridSpec
 from gaussianfft._kriging.observation_data import ObservationData
-from gaussianfft._kriging.neighborhood import Neighborhood
+from gaussianfft._kriging.grid_partition import Neighborhood
 
 
 # ---------------------------------------------------------------------------
@@ -47,16 +47,14 @@ class Kriging(abc.ABC):
 
 
 class SimpleKriging(Kriging):
-    """Simple kriging with a known mean and optional common data neighborhoods.
-
-    Padding selects observations in physical coordinates, not extra output nodes.
-    Empty neighborhoods use the prior mean and unit standard deviation.
-    Local factors are reused within an operation; no memory-budget batching is
-    applied. Unconditional simulations always cover the entire grid.
+    """
+    Simple kriging with a known mean and optional common data neighborhoods.
     """
 
     def __init__(
-        self, mean: float = 0.0, neighborhood: Neighborhood | None | Literal['auto'] = None,
+        self,
+        mean: float = 0.0,
+        neighborhood: Neighborhood | None | Literal['auto'] = None,
     ):
         self.mean = float(mean)
         self._neighborhood = neighborhood
@@ -132,17 +130,21 @@ class SimpleKriging(Kriging):
 
 
 class OrdinaryKriging(Kriging):
-    """Local residual kriging around one globally estimated constant mean.
+    """ Ordinary kriging around one globally estimated constant mean.
 
     GLS is used for at most max_obs_gls observations, diagonal-covariance WLS
-    above that threshold. Zero forces WLS. Empty neighborhoods use the global
-    mean. Standard deviations include global mean uncertainty and its covariance
-    with local residual errors under the full covariance model.
+    above that threshold. GLS is exact and WLS is an approximation, but converges
+    to GLS under most conditions as long as max_obs_gls is sufficiently large.
+
+    If neighborhoods are used, they use the global mean and apply kriging within
+    each neighborhood.
     """
 
     def __init__(
-        self, neighborhood: Neighborhood | None | Literal['auto'] = None,
-        *, max_obs_gls: int = 2000,
+        self,
+        neighborhood: Neighborhood | None | Literal['auto'] = None,
+        *,
+        max_obs_gls: int = 2000,
     ):
         if (
             not isinstance(max_obs_gls, (int, np.integer))

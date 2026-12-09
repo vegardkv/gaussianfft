@@ -81,21 +81,38 @@ def conditional_simulate(
         variogram,
         grid_shape: tuple[int, ...],
         grid_spacing: tuple[float, ...],
-        obs_locations,
-        obs_values,
-        obs_uncertainties,
+        obs_locations: np.ndarray,
+        obs_values: np.ndarray,
+        obs_uncertainties: np.ndarray,
         *,
-        simple_kriging_mean=0.0,
-        n=1,
+        simple_kriging_mean: float = 0.0,
+        n: int = 1,
         method: 'KrigingType' = 'simple',
         use_neighborhood: bool = False,
         ord_kriging_max_obs_gls: int = 2000,
-):
-    """Generate conditional fields using shape and spacing tuples in x, y, z order.
+) -> list[np.ndarray]:
+    """Simulate Gaussian fields conditioned on observations.
 
-    Set use_neighborhood=True to approximate the kriging correction using common
-    data neighborhoods chosen automatically. False uses all observations.
-    The unconditional simulation remains global.
+    Args:
+        variogram: Stationary or nonstationary covariance model, created via ``variogram``
+            or ``nonstationary_variogram``.
+        grid_shape: Cell counts along the active axes in x, y, z order (1 to 3 axes).
+        grid_spacing: Cell width along each axis; the first center is half a cell from zero.
+        obs_locations: (N, D) physical coordinates for N observations in D dimensions.
+            Locations must lie within the grid, including its outer faces.
+        obs_values: (N,) observed field values, in the same order as the locations.
+        obs_uncertainties: (N,) observation error standard deviations; zero means exact.
+        simple_kriging_mean: Known constant field mean; ignored for ordinary kriging.
+        n: Number of realizations to generate.
+        method: ``'simple'`` for a known mean or ``'ordinary'`` for an estimated mean.
+        use_neighborhood: Use automatic local neighborhoods for the kriging correction
+            instead of all observations. Required if the problem size is too large to
+            handle globally.
+        ord_kriging_max_obs_gls: Maximum observation count for generalized least-squares
+            mean estimation in ordinary kriging. Above it (or if zero), use weighted least squares.
+
+    Returns:
+        A list of ``n`` arrays, each with shape ``grid_shape``.
     """
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")
@@ -111,20 +128,37 @@ def predict(
         variogram,
         grid_shape: tuple[int, ...],
         grid_spacing: tuple[float, ...],
-        obs_locations,
-        obs_values,
-        obs_uncertainties,
+        obs_locations: np.ndarray,
+        obs_values: np.ndarray,
+        obs_uncertainties: np.ndarray,
         *,
-        simple_kriging_mean=0.0,
+        simple_kriging_mean: float = 0.0,
         method: 'KrigingType' = 'simple',
-        calculate_stddev=False,
+        calculate_stddev: bool = False,
         use_neighborhood: bool = False,
         ord_kriging_max_obs_gls: int = 2000,
-):
-    """Predict a field using shape and spacing tuples in x, y, z order.
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Predict the field at grid cell centers by kriging.
 
-    Set use_neighborhood=True to approximate kriging using common data
-    neighborhoods chosen automatically. False uses all observations.
+    Args:
+        variogram: Stationary or nonstationary covariance model, created via ``variogram``
+            or ``nonstationary_variogram``.
+        grid_shape: Cell counts along the active axes in x, y, z order (1 to 3 axes).
+        grid_spacing: Cell width along each axis; the first center is half a cell from zero.
+        obs_locations: (N, D) physical coordinates for N observations in D dimensions.
+            Locations may lie outside the prediction grid.
+        obs_values: (N,) observed field values, in the same order as the locations.
+        obs_uncertainties: (N,) observation error standard deviations; zero means exact.
+        simple_kriging_mean: Known constant field mean; ignored for ordinary kriging.
+        method: ``'simple'`` for a known mean or ``'ordinary'`` for an estimated mean.
+        calculate_stddev: Also compute the prediction standard deviation at each cell.
+        use_neighborhood: Use automatic local neighborhoods instead of all observations.
+        ord_kriging_max_obs_gls: Maximum observation count for generalized least-squares
+            mean estimation in ordinary kriging. Above it (or if zero), use weighted least squares.
+
+    Returns:
+        A ``(mean, stddev)`` pair with arrays of shape ``grid_shape``.
+        ``stddev`` is ``None`` unless ``calculate_stddev`` is true.
     """
     if len(grid_shape) != len(grid_spacing):
         raise ValueError("grid_spacing must have the same length as grid_shape")

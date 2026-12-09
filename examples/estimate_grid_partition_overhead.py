@@ -11,7 +11,7 @@ import numpy as np
 
 from gaussianfft._kriging.grid_partition import GridPartition
 from gaussianfft._kriging.grid_spec import GridSpec
-from gaussianfft._kriging.neighborhood import Neighborhood
+from gaussianfft._kriging.grid_partition import Neighborhood
 from gaussianfft._kriging.observation_data import ObservationData
 
 
