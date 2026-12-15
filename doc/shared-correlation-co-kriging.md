@@ -1,7 +1,7 @@
 # Simple co-kriging with a shared spatial correlation
 
-**Design proposal, not an implemented API.** GaussianFFT will support up to
-ten named fields as peers. For example, a reservoir model can use porosity
+The proposed co-kriging API treats up to ten named fields as peers.
+For example, a reservoir model can use porosity
 measurements from one set of wells and permeability measurements from another
 to predict both properties on the same grid. For flow simulation, it can
 instead produce matched realizations: each simulated porosity grid belongs
@@ -104,24 +104,56 @@ matched realization as follows:
    draw, not the mean maps. Reuse the observation factor across realizations;
    draw fresh fields and measurement errors each time.
 
-## Fit with the existing code
+## Design approach
 
-Keep the [scalar prediction and simulation entry points](../gaussianfft/_kriging/api.py)
-and their return types unchanged. Separate co-kriging entry points can accept
-an ordered collection of named fields and a matching $Q$. Use the existing
-[observation representation](../gaussianfft/_kriging/observation_data.py)
-for each sampled field; add field indices when pooling readings internally.
+Generalize `SimpleKriging` to handle multiple correlated fields. Scalar simple
+kriging becomes the one-field case of the same algorithm.
 
-The [scalar covariance interface](../gaussianfft/_kriging/covariance.py)
-already evaluates unit-variance spatial correlations and generates
-unconditional grids. Use a stationary implementation for $r$. The new logic
-is the field-pair scaling when building $K$ and $H$, and the mixing of scalar
-draws by $L$. Follow the [simple kriging workflow](../gaussianfft/_kriging/kriging_toolkit.py)
-for grid geometry, neighborhood selection, factor reuse and interpolation of
-simulated grids at observation locations. Size neighborhoods and batches for
-the pooled readings, not the observation count of one field.
+The public scalar API and its return types stay unchanged. Two new top-level
+functions, `gaussianfft.co_predict` and `gaussianfft.conditional_co_simulate`,
+accept named fields and a field correlation matrix and return grids keyed by
+field name.
 
-Two useful implementation checks follow directly from the model: with
-$Q=I$, predictions and variances must agree with separate scalar simple
-kriging of each standardized field using the same observations; consistently
-reordering fields and the rows and columns of $Q$ must only reorder outputs.
+Make the change in two steps:
+
+1. **Refactor** simple and ordinary kriging to share the conditional simulation
+   workflow without changing scalar behavior.
+2. **Implement co-kriging** by extending `SimpleKriging` and exposing the new
+   entry points.
+
+## Implementation considerations
+
+- **Inputs.** Use the scalar grid and variogram arguments, followed by an
+  ordered sequence of fields and the correlation matrix in that order. Each
+  field has a unique name, mean, standard deviation and optional observations
+  (locations, values and error standard deviations). At least one field must
+  have observations. `targets` defaults to all fields in declaration order.
+- **Outputs.** `co_predict` returns `(means, stddevs)`, both dictionaries
+  keyed by target name, with `stddevs=None` unless `calculate_stddev=True`.
+  `conditional_co_simulate` returns a list of `n` dictionaries, one per joint
+  draw. Each dictionary follows target order and contains `grid_shape` arrays.
+- **Architecture.** Keep `Kriging` purely abstract and share the simulation
+  loop through a standalone helper. Reuse the spatial covariance interface
+  without adding class hierarchies. Only co-kriging requires stationarity;
+  preserve nonstationary scalar kriging.
+- **Grid and simulation.** Follow scalar conventions for cell centers,
+  observation bounds, interpolation and seeding. Draw unconditional fields
+  globally; neighborhoods localize only the conditioning correction.
+- **Numerics and memory.** Consider standardizing readings and their errors
+  before solving, then restoring field units. Size neighborhoods and batches
+  for pooled readings. Reuse spatial correlations across targets rather than
+  storing a grid-by-observation-by-field tensor.
+
+## Acceptance criteria
+
+- The refactoring preserves scalar simple and ordinary predictions,
+  uncertainties and seeded simulations.
+- One field matches scalar simple kriging. With $Q=I$, each sampled field
+  matches separate scalar prediction and uncertainty after standardization,
+  using the same observations in each solve.
+- Reordering fields and the corresponding rows and columns of $Q$, or
+  requesting fewer targets, leaves each retained field's prediction and
+  uncertainty unchanged.
+- For a global solve with observations at cell centers, joint draws reproduce
+  the predicted means and conditional cross-field covariance $V_T(t)$ within
+  sampling error, including for targets without observations.
